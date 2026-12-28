@@ -1,0 +1,22 @@
+[
+  {"id": "s01", "group": "plain", "style": "natural", "text": "Good morning, everyone. Today I want to show you something new.", "say": "Good morning, everyone. Today I want to show you something new."},
+  {"id": "s02", "group": "plain", "style": "natural", "text": "Before you start, make sure your phone is fully charged and you have a quiet room.", "say": "Before you start, make sure your phone is fully charged and you have a quiet room."},
+  {"id": "s03", "group": "plain", "style": "calm", "text": "Take a slow breath. There is no rush. We will go through it one step at a time.", "say": "Take a slow breath. There is no rush. We will go through it one step at a time."},
+  {"id": "s04", "group": "plain", "style": "excited", "text": "It is finally here, and honestly, it is better than I expected!", "say": "It is finally here, and honestly, it is better than I expected!"},
+  {"id": "s05", "group": "plain", "style": "calm", "text": "If you have any questions, leave them in the comments and I will reply this week.", "say": "If you have any questions, leave them in the comments and I will reply this week."},
+  {"id": "s06", "group": "names", "style": "natural", "text": "Thank you to Chukwuemeka, Oluwaseun and Ngozi for joining us from Enugu, Ibadan and Owerri.", "say": "Thank you to Chukwuemeka, Oluwaseun and Ngozi for joining us from Enugu, Ibadan and Owerri."},
+  {"id": "s07", "group": "names", "style": "natural", "text": "Our guest today is Aisha Abubakar, a nurse from Kaduna who started her own clinic.", "say": "Our guest today is Aisha Abubakar, a nurse from Kaduna who started her own clinic."},
+  {"id": "s08", "group": "names", "style": "excited", "text": "Big congratulations to Babajide and Folasade on the opening of their shop in Yaba!", "say": "Big congratulations to Babajide and Folasade on the opening of their shop in Yaba!"},
+  {"id": "s09", "group": "names", "style": "calm", "text": "Adaeze will meet you at the gate in Ikeja, close to Allen Avenue.", "say": "Adaeze will meet you at the gate in Ikeja, close to Allen Avenue."},
+  {"id": "s10", "group": "names", "style": "natural", "text": "From Oshodi to Obalende, from Onitsha to Osogbo, people are talking about it.", "say": "From Oshodi to Obalende, from Onitsha to Osogbo, people are talking about it."},
+  {"id": "s11", "group": "naira", "style": "excited", "text": "The full set is now only ₦2,500. That is it!", "say": "The full set is now only two thousand five hundred naira. That is it!"},
+  {"id": "s12", "group": "naira", "style": "natural", "text": "Delivery within Lagos costs ₦1,200, and outside Lagos it is ₦3,500.", "say": "Delivery within Lagos costs one thousand two hundred naira, and outside Lagos it is three thousand five hundred naira."},
+  {"id": "s13", "group": "naira", "style": "calm", "text": "Your monthly plan is ₦15,000, paid on the 1st of every month.", "say": "Your monthly plan is fifteen thousand naira, paid on the first of every month."},
+  {"id": "s14", "group": "naira", "style": "excited", "text": "Save 20% this weekend. Spend ₦50,000 and get ₦10,000 back!", "say": "Save twenty percent this weekend. Spend fifty thousand naira and get ten thousand naira back!"},
+  {"id": "s15", "group": "naira", "style": "natural", "text": "Prices start from ₦850 for a single pack.", "say": "Prices start from eight hundred and fifty naira for a single pack."},
+  {"id": "s16", "group": "pidgin", "style": "excited", "text": "How far, my people? Wetin dey happen for Lagos today?", "say": "How far, my people? Wetin dey happen for Lagos today?"},
+  {"id": "s17", "group": "pidgin", "style": "natural", "text": "Abeg, no vex. Di thing don finish, but e go land again next week.", "say": "Abeg, no vex. Di thing don finish, but e go land again next week."},
+  {"id": "s18", "group": "pidgin", "style": "calm", "text": "Make you no fear. We go do am together, small small.", "say": "Make you no fear. We go do am together, small small."},
+  {"id": "s19", "group": "pidgin", "style": "excited", "text": "Oya, una come see! Dis one na correct thing, no be lie.", "say": "Oya, una come see! Dis one na correct thing, no be lie."},
+  {"id": "s20", "group": "pidgin", "style": "natural", "text": "If you sabi say you dey use am every day, carry the big one.", "say": "If you sabi say you dey use am every day, carry the big one."}
+]

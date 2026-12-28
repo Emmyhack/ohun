@@ -1,0 +1,25 @@
+# Never commit secrets, voice recordings or model weights (spec rule 8)
+.env
+.env.*
+!.env.example
+*.wav
+*.mp3
+*.m4a
+*.webm
+*.ogg
+*.flac
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt
+evals/samples/
+evals/sources/
+evals/out/
+evals/blind/
+evals/forms/
+.venv/
+__pycache__/
+node_modules/
+.next/
+.DS_Store
