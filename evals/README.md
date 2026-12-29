@@ -31,6 +31,18 @@ consented recordings before building further.
 - [ ] Speaker recordings (step 1) and consent from everyone whose voice is used
 - [ ] A rented CUDA GPU (start at 16 GB) with Python 3.12 and `uv`, plus `ffmpeg` and `sox` (`apt install ffmpeg sox`; Qwen warns without SoX)
 - [ ] 10 or more listeners who know the speaker
-- [ ] 9jaLingo: real model id, weights and licence for `naijalingo-tts`; base model licence for the Spark TTS checkpoint
-- [ ] `Toadoum/naija-tts`: confirm its licence allows paid use
+- [ ] 9jaLingo: ask in writing whether the BiCodec in `9jaLingo/9jaLingo-TTS-African-ckpt-25k` started from
+      `SparkAudio/Spark-TTS-0.5B` weights (CC BY-NC-SA 4.0), and for the licence of `chukypedro/african_voice` (see below)
+- [ ] `PlotweaverAI/naija-tts`: find the licence of its training data (see below)
 - [ ] A few real recordings from other people, for setting the consent speaker threshold (next step)
+
+## Nigerian candidate licences, checked 29 December 2026
+
+From the public Hugging Face model pages. Not legal advice: a lawyer signs off before any paid use.
+
+| Candidate | Stated licence | What is built on | Still open |
+|---|---|---|---|
+| `9jaLingo/9jaLingo-TTS-African-ckpt-25k` (the only 9jaLingo model listed; `naijalingo-tts` 0.0.2 on PyPI points to it) | Apache 2.0 | Qwen2.5-0.5B-Instruct (Apache 2.0); BiCodec audio tokenizer "fine-tuned on African voice data", in Spark TTS format | Spark-TTS-0.5B, the usual source of BiCodec weights, is **CC BY-NC-SA 4.0 (non-commercial)**. If the BiCodec started from it, paid use is blocked. Training data `chukypedro/african_voice` is gated with no licence stated. |
+| `PlotweaverAI/naija-tts` (`Toadoum/naija-tts` now redirects here) | MIT | Chatterbox (MIT) | Training data licence not stated. Its own card reports Yoruba character error of 45% (floor 12%) and Hausa 8.8% (floor 4.9%). Its outputs carry Resemble's Perth watermark, alongside ours. |
+
+Neither is run until the open items are answered (step 4).

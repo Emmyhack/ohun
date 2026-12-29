@@ -42,16 +42,17 @@ def main() -> None:
     ap.add_argument("--repo", required=True, type=Path, help="clone of github.com/Plachtaa/seed-vc")
     ap.add_argument("--python", type=Path, help="default: <repo>/.venv/bin/python")
     ap.add_argument("--steps", type=int, default=25)
+    ap.add_argument("--sources", type=Path, default=EVALS / "sources", help="folder of recordings to convert")
     args = ap.parse_args()
 
     repo = args.repo.expanduser().resolve()
     py = args.python or repo / ".venv" / "bin" / "python"
     target = EVALS / "samples" / args.speaker / "natural.wav"
-    sources = sorted((EVALS / "sources").glob("*.wav"))
+    sources = sorted(args.sources.glob("*.wav"))
     if not target.exists():
         raise SystemExit(f"missing {target}")
     if not sources:
-        raise SystemExit("no recordings in evals/sources/")
+        raise SystemExit(f"no recordings in {args.sources}")
     too_long = [s.name for s in sources if duration_s(s) > MAX_SOURCE_S]
     if too_long:
         raise SystemExit(f"over {MAX_SOURCE_S:.0f}s, trim these first: {too_long}")
