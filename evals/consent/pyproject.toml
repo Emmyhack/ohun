@@ -1,0 +1,14 @@
+[project]
+name = "ohun-eval-consent"
+version = "0.0.0"
+description = "Phase 0: set the consent speaker threshold from real recording pairs"
+requires-python = "==3.12.*"
+dependencies = [
+  "speechbrain==1.1.2",
+  "torch",
+  "torchaudio",
+  "soundfile",
+]
+
+[tool.uv]
+package = false
