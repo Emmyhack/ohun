@@ -36,6 +36,7 @@ export async function api<T>(path: string, init: RequestInit & {idempotencyKey?:
     const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
     throw new ApiError(res.status, body?.error ?? {code: 'UNKNOWN', message: 'Something went wrong. Try again.', field: null, request_id: null});
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 

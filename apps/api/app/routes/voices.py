@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.db import connection
-from app.errors import ApiError
+from app.errors import MESSAGES, ApiError
 from app.models.voices import (AttachUpload, ConsentPhrase, Sample, StyleInfo, Style, Upload, UploadCreate, Voice,
                                VoiceCreate)
 from app.routes.jobs import to_job
@@ -30,7 +30,8 @@ async def full(conn: AsyncConnection, row: dict) -> Voice:
         style=st, passage=PASSAGES[st], is_required=st == REQUIRED_STYLE, is_checking=st in checking,
         sample=Sample(style=st, duration_ms=have[st]["duration_ms"], audio_url=storage.signed_url("GET", have[st]["object_key"]))
         if st in have else None) for st in STYLES]
-    return Voice(**row, locked_until=await voices.locked_until(conn, row["id"]), styles=styles)
+    reason = row["reject_reason"]
+    return Voice(**row, reject_message=MESSAGES.get(reason) if reason else None, locked_until=await voices.locked_until(conn, row["id"]), styles=styles)
 
 
 @router.post("/voices", response_model=Voice, status_code=201)

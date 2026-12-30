@@ -86,3 +86,19 @@ Changes from the build specification, and why.
 - **Passages for story, sales and serious are new**; natural, calm and excited match `evals/passages.json`.
 - **Access logs drop query strings**, so signed links never reach the logs (section 9). Worker logs no longer
   print request lines for the same reason.
+- **Browser WebM has no length in its header.** Chrome's MediaRecorder writes WebM as a stream, so ffprobe reports
+  no duration. The upload check now reads where the last audio packet ends. Without this, every Chrome recording
+  was refused as "too long" (found by the headless browser run).
+- **The voice screen ends by playing the natural sample**, not a line spoken in the new voice (section 13). Speech
+  arrives in phase 3; swap it in then.
+- **Errors carry their message.** Jobs return `error_message` and voices return `reject_message` from the API's
+  single list of messages, so the web app keeps no second copy of the wording.
+- **Recorder.** WebM with Opus where supported, MP4 with AAC on Safari; recording stops after 30 seconds. A muted or
+  ended microphone track (a call, another app) or an interrupted Safari audio context stops the recording and asks
+  for another. The level meter's advice comes from the loudest point of the last 1.5 seconds.
+- **UI check, not a test file.** The voice screens were driven end to end in headless Chrome with a fake microphone
+  playing computer voices: the right voice was made ready (words 1.0, speaker 0.76), a different voice was refused
+  with "That voice doesn't match your samples." (speaker 0.02), deleting left no audio in the bucket, and there
+  were no browser errors. Playwright is not a project dependency yet; add it when there is CI.
+- **Consent words pass mark is strict for short phrases.** At 0.8, an 8 or 9 word phrase allows one misheard word.
+  A computer voice cut off at the start scored 0.78 and was refused. Revisit with the phase 0 recordings.

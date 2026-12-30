@@ -118,6 +118,28 @@ async def test_upload_that_is_not_audio_is_refused(client):
     assert not storage.exists(urlparse(r.json()["put_url"]).path.removeprefix("/v1/files/"))
 
 
+def webm_bytes(seconds: float) -> bytes:
+    """Like a browser recording: WebM written as a stream, so the header has no duration."""
+    return subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency=220:duration={seconds}",
+                           "-c:a", "libopus", "-f", "webm", "pipe:1"], capture_output=True, check=True).stdout
+
+
+async def test_browser_webm_without_a_duration_is_measured(client):
+    from app.services.audio_probe import probe
+    user = new_user()
+    for seconds, ok in ((12, True), (60, False)):
+        data = webm_bytes(seconds)
+        p = FIXTURES / "stream.webm"
+        p.write_bytes(data)
+        assert abs(probe(p)["duration_s"] - seconds) < 0.2
+        r = await client.post("/v1/uploads", headers=user_headers(user),
+                              json={"purpose": "sample", "bytes": len(data), "content_type": "audio/webm;codecs=opus"})
+        put = urlparse(r.json()["put_url"])
+        await client.put(f"{put.path}?{put.query}", content=data)
+        c = await client.post(f"/v1/uploads/{r.json()['id']}/confirm", headers=user_headers(user))
+        assert (c.status_code == 200) is ok, c.text
+
+
 async def test_upload_type_and_size_are_fixed(client):
     user = new_user()
     r = await client.post("/v1/uploads", headers=user_headers(user),

@@ -6,13 +6,12 @@ import {HStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
 import {TopNav, TopNavHeading, TopNavItem} from '@astryxdesign/core/TopNav';
 import {usePathname, useRouter} from 'next/navigation';
-import type {ReactNode} from 'react';
+import {type ReactNode, Suspense} from 'react';
 import {authClient} from '@/lib/auth-client';
 import {PRODUCT_NAME} from '@/lib/product';
 
 export function StudioShell({account, isTestAudio, children}: {account: ReactNode; isTestAudio: boolean; children: ReactNode}) {
   const router = useRouter();
-  const path = usePathname();
   return (
     <AppShell
       height="auto"
@@ -23,7 +22,7 @@ export function StudioShell({account, isTestAudio, children}: {account: ReactNod
             status="warning"
             container="section"
             title="Test audio"
-            description="Voices are switched off on this computer. Every clip is a short tone, not a voice."
+            description="Speech is switched off on this computer, so every clip is a short tone. Recording a voice and the consent check are real."
             collapsible={false}
           />
         ) : undefined
@@ -32,7 +31,11 @@ export function StudioShell({account, isTestAudio, children}: {account: ReactNod
         <TopNav
           label="Main navigation"
           heading={<TopNavHeading heading={PRODUCT_NAME} headingHref="/projects" />}
-          startContent={<TopNavItem label="Projects" href="/projects" isSelected={path.startsWith('/projects')} />}
+          startContent={
+            <Suspense fallback={<NavItems path="" />}>
+              <CurrentNavItems />
+            </Suspense>
+          }
           endContent={
             <HStack gap={3} vAlign="center">
               <Text type="supporting" color="secondary">{account}</Text>
@@ -48,5 +51,19 @@ export function StudioShell({account, isTestAudio, children}: {account: ReactNod
       }>
       {children}
     </AppShell>
+  );
+}
+
+// The URL is only known at request time, so the selected tab streams in (Next 16 Cache Components).
+function CurrentNavItems() {
+  return <NavItems path={usePathname()} />;
+}
+
+function NavItems({path}: {path: string}) {
+  return (
+    <>
+      <TopNavItem label="Projects" href="/projects" isSelected={path.startsWith('/projects')} />
+      <TopNavItem label="Voices" href="/voices" isSelected={path.startsWith('/voices')} />
+    </>
   );
 }

@@ -403,6 +403,8 @@ export interface components {
             status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
             /** Error Code */
             error_code: string | null;
+            /** Error Message */
+            error_message?: string | null;
             /** Attempts */
             attempts: number;
             /**
@@ -512,6 +514,8 @@ export interface components {
             status: "draft" | "verifying" | "ready" | "rejected" | "deleting";
             /** Reject Reason */
             reject_reason: string | null;
+            /** Reject Message */
+            reject_message?: string | null;
             /**
              * Created At
              * Format: date-time

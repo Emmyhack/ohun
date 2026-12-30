@@ -24,6 +24,7 @@ MESSAGES = {
     "WORKER_LOST": "Something went wrong making the audio. Your credit was returned. Try again.",
     "RATE_LIMITED": "Too many requests. Wait a moment and try again.",
     "NOT_FOUND": "Not found.",
+    "CANCELLED": "The check was stopped. Try again.",
     "UPLOAD_INVALID": "That file isn't a recording we can use. Record it again.",
     "UNAUTHENTICATED": "Please sign in.",
     "IDEMPOTENCY_KEY_REQUIRED": "This request needs an Idempotency-Key header.",

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.db import connection
+from app.errors import MESSAGES
 from app.models.jobs import Credits, Job
 from app.security.auth import current_user
 from app.services import credits, queue, storage
@@ -15,7 +16,7 @@ def to_job(row: dict) -> Job:
     result = row.get("result") or {}
     audio = storage.signed_url("GET", result["object_key"]) if row["status"] == "succeeded" and result else None
     return Job(**{k: row[k] for k in Job.model_fields if k in row}, duration_ms=result.get("duration_ms"),
-               audio_url=audio)
+               audio_url=audio, error_message=MESSAGES.get(row["error_code"]) if row.get("error_code") else None)
 
 
 @router.get("/jobs/{job_id}", response_model=Job)

@@ -996,6 +996,17 @@
             ],
             "title": "Error Code"
           },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
           "attempts": {
             "type": "integer",
             "title": "Attempts"
@@ -1286,6 +1297,17 @@
               }
             ],
             "title": "Reject Reason"
+          },
+          "reject_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Message"
           },
           "created_at": {
             "type": "string",

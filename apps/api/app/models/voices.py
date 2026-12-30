@@ -30,6 +30,7 @@ class Voice(BaseModel):
     name: str
     status: Literal["draft", "verifying", "ready", "rejected", "deleting"]
     reject_reason: str | None
+    reject_message: str | None = None
     created_at: datetime
     locked_until: datetime | None
     styles: list[StyleInfo]

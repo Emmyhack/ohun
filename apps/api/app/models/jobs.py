@@ -10,6 +10,7 @@ class Job(BaseModel):
     kind: str
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
     error_code: str | None
+    error_message: str | None = None
     attempts: int
     created_at: datetime
     finished_at: datetime | None
