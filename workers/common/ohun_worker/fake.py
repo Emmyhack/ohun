@@ -8,6 +8,7 @@ import wave
 from pathlib import Path
 
 from ohun_worker.contract import EngineResult
+from ohun_worker.text_match import align_times
 
 
 class FakeEngine:
@@ -22,7 +23,10 @@ class FakeEngine:
 
     def run(self, kind: str, inputs: dict[str, Path], params: dict, workdir: Path) -> EngineResult:
         time.sleep(self.delay_s)
-        seconds, freq = 1.5, 440.0
+        asked = params.get("text", "").split()
+        # A line gets a tone as long as it would take to say (about 0.35 s a word), with evenly spaced word
+        # timings, so the script page, highlight and credit all behave as they will with real speech.
+        seconds, freq = (max(1.0, 0.35 * len(asked) + 0.3) if asked else 1.5), 440.0
         n = int(seconds * self.sample_rate)
         fade = int(0.01 * self.sample_rate)  # 10 ms fades, no clicks
         frames = bytearray()
@@ -35,4 +39,9 @@ class FakeEngine:
             w.setsampwidth(2)
             w.setframerate(self.sample_rate)
             w.writeframes(bytes(frames))
-        return EngineResult(out, int(seconds * 1000), {"fake": True})
+        ms = int(seconds * 1000)
+        meta: dict = {"fake": True}
+        if asked:
+            meta |= {"words": align_times(asked, [], ms), "wer": 0.0, "needs_review": False,
+                     "seed": params.get("seed", 0)}
+        return EngineResult(out, ms, meta)

@@ -102,3 +102,47 @@ Changes from the build specification, and why.
   were no browser errors. Playwright is not a project dependency yet; add it when there is CI.
 - **Consent words pass mark is strict for short phrases.** At 0.8, an 8 or 9 word phrase allows one misheard word.
   A computer voice cut off at the start scored 0.78 and was refused. Revisit with the phase 0 recordings.
+
+## Phase 3
+
+- **Text preparation is our own code** (`apps/api/app/services/text.py`), not `num2words` (LGPL). It reads naira
+  and kobo, other currencies, scales ("₦2.5 million", "₦5bn"), percentages, ordinals, years ("nineteen ninety
+  nine", "two thousand and five"), day/month/year dates as written in Nigeria, "1 March 2026", times, ranges, phone
+  numbers digit by digit, and common abbreviations. Numbers use "and" after hundreds, as in Nigerian and British
+  English. Every spoken word keeps the index of the user's word it came from, so word timings highlight the
+  user's own text.
+- **Lines are sentences.** Each line of the script is split into sentences, and long sentences at the comma
+  nearest the middle. A sentence over 300 characters with no comma is refused with `LINE_TOO_LONG`.
+- **Unchanged lines keep their takes, and so do edited ones.** `PUT /projects/{id}/script` diffs old lines with
+  new: equal lines keep everything; a replaced line keeps its takes and shows "Changed" with the old audio
+  playable; removed lines lose their takes and audio, and their waiting jobs are cancelled and refunded.
+- **The newest finished take becomes active.** Choosing an older take is `PATCH /segments/{id}`.
+- **Generate is all or nothing on credit.** Every line is reserved in one transaction, so a user who can afford
+  three of four lines gets none and a plain message. Repeating the same Idempotency-Key returns the same jobs.
+  Credit held per line is about 0.45 seconds a word; the real length is charged.
+- **The quality check runs inside the Qwen worker**: generate, transcribe with faster-whisper, compare with the
+  prepared text; above 15 percent word error, or a length outside 0.4 to 2.5 times the expected, one retry with a
+  new seed; the better take is kept and `needs_review` set if it still fails. Recognition writes numbers as digits,
+  so the worker spells them out the way they were asked for before scoring (a small copy of the API's number
+  reading lives in `workers/common/ohun_worker/text_match.py`, because workers do not import the API).
+- **Recognition model** for the check is faster-whisper `small` (multilingual, for every Qwen language), on CUDA
+  when there is one and on CPU otherwise. faster-whisper has no MPS support.
+- **Qwen on this Mac (MPS)**: loads in about 21 seconds and makes speech at roughly 0.5 to 0.6 times real time
+  per line including the check. Phase 0 still needs the real GPU numbers.
+- **`numpy<2.6` and `numba>=0.68` in the Qwen worker.** Without the cap uv chose NumPy 2.6 and fell back to a
+  numba beta that fails on import.
+- **Deleting a voice erases every take made with it** and cancels its waiting lines. The spec asks only about
+  finished exports (HUMAN question in section 9); takes are this person's voice, so the cautious reading is to
+  erase them. The project and its script stay.
+- **Pronunciation changes do not mark lines as changed.** The screen says to remake lines with that word.
+- **Missing styles fall back to Natural**, and the line says "No Story recording yet, so Natural is used". The take
+  records the style that was asked for.
+- **Lines report their last failure** (`last_error`), so "We couldn't make line 4. Your credit was returned." is
+  still shown after a reload.
+- **Consent words are scored on letters, not whole words** (1 minus the character error rate with spaces
+  removed). Recognition joined "shoe yam" into "shuyam", and whole-word scoring refused the right speaker twice.
+  Reading a different phrase still scores below 0.5.
+- **Export button is not on the script page yet**: export is phase 4.
+- **UI check** (headless Chrome, fake engine, a 344 word script in 26 lines, at 1440px and 360px): the voiceover was
+  made and announced "Voiceover ready"; fixing line 4 with Ctrl+Enter changed only line 4's audio and kept its
+  first take; the highlight followed the words in order across lines; no browser errors.

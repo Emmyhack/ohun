@@ -64,6 +64,7 @@ function NavItems({path}: {path: string}) {
     <>
       <TopNavItem label="Projects" href="/projects" isSelected={path.startsWith('/projects')} />
       <TopNavItem label="Voices" href="/voices" isSelected={path.startsWith('/voices')} />
+      <TopNavItem label="Settings" href="/settings" isSelected={path.startsWith('/settings')} />
     </>
   );
 }

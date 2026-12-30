@@ -147,6 +147,13 @@ async def delete(conn: AsyncConnection, owner_id: str, voice_id: UUID) -> None:
     ), {"o": owner_id, "v": str(voice_id)})).scalars().all()
     for job_id in pending:
         await credits.settle(conn, job_id, used_ms=0)
+    # Takes made with this voice go too: they are this person's voice (DECISIONS.md, phase 3).
+    take_keys = (await conn.execute(text(
+        "delete from app.takes t using app.jobs j where j.id = t.job_id and j.payload->>'voice_id' = :v "
+        "returning t.object_key"
+    ), {"v": str(voice_id)})).scalars().all()
+    for key in take_keys:
+        storage.delete(key)
     keys = set((await conn.execute(text(
         "select object_key from app.voice_samples where voice_id = :v "
         "union select object_key from app.uploads where voice_id = :v "
@@ -159,7 +166,7 @@ async def delete(conn: AsyncConnection, owner_id: str, voice_id: UUID) -> None:
     await conn.execute(text("update app.consents set object_key = null, revoked_at = coalesce(revoked_at, now()) "
                             "where voice_id = :v"), {"v": voice_id})
     await conn.execute(text("update app.voices set deleted_at = now() where id = :v"), {"v": voice_id})
-    await audit(conn, owner_id, "voice.deleted", voice_id, {"files_erased": len(keys)})
+    await audit(conn, owner_id, "voice.deleted", voice_id, {"files_erased": len(keys) + len(take_keys)})
 
 
 # Called by the queue, inside the same transaction that records the result (section 6).

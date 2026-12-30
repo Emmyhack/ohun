@@ -46,6 +46,12 @@ async def create(conn: AsyncConnection, owner_id: str, kind: str, engine: str, p
     return job, True
 
 
+async def find(conn: AsyncConnection, owner_id: str, idempotency_key: str) -> dict | None:
+    row = (await conn.execute(text(f"select {JOB_COLUMNS} from app.jobs where owner_id = :o and idempotency_key = :k"),
+                              {"o": owner_id, "k": idempotency_key})).mappings().first()
+    return dict(row) if row else None
+
+
 async def get(conn: AsyncConnection, owner_id: str, job_id: UUID) -> dict:
     row = (await conn.execute(text(f"select {JOB_COLUMNS} from app.jobs where id = :j and owner_id = :o"),
                               {"j": job_id, "o": owner_id})).mappings().first()

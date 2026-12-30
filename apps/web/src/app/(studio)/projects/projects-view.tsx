@@ -1,11 +1,16 @@
 'use client';
 import {Button} from '@astryxdesign/core/Button';
+import {Banner} from '@astryxdesign/core/Banner';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {List, ListItem} from '@astryxdesign/core/List';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
+import {useRouter} from 'next/navigation';
 import {useEffect, useRef, useState} from 'react';
+import {clock, createProject, listProjects, type ProjectSummary} from '@/features/projects/api';
+import type {Voice} from '@/features/voices/api';
 import {api, ApiError, type Job, pollJob} from '@/lib/api/client';
 
 const WORDS: Record<Job['status'], string> = {
@@ -17,14 +22,60 @@ const WORDS: Record<Job['status'], string> = {
 };
 
 export function ProjectsView({isTestAudio}: {isTestAudio: boolean}) {
+  const router = useRouter();
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    listProjects().then(p => live && setProjects(p),
+      e => live && setError(e instanceof ApiError ? e.message : 'Couldn’t load your projects. Refresh to try again.'));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const start = async () => {
+    setError(null);
+    try {
+      const voices = await api<Voice[]>('/v1/voices');
+      const ready = voices.find(v => v.status === 'ready');
+      router.push(`/projects/${(await createProject(ready?.id ?? null)).id}`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
+    }
+  };
+
   return (
-    <VStack gap={6} maxWidth={720}>
-      <Heading level={1}>Projects</Heading>
-      <EmptyState title="No voiceovers yet" headingLevel={2} />
+    <VStack gap={6} maxWidth={880}>
+      <HStack gap={3} vAlign="center" justify="between" wrap="wrap">
+        <Heading level={1}>Projects</Heading>
+        <Button label="New voiceover" variant="primary" clickAction={start} />
+      </HStack>
+      {error && <Banner status="error" title={error} collapsible={false} />}
+      {projects === null ? (
+        <Spinner size="sm" aria-label="Loading" />
+      ) : projects.length === 0 ? (
+        <EmptyState title="No voiceovers yet" description="Start one and paste your script." headingLevel={2}
+                    actions={<Button label="New voiceover" variant="primary" clickAction={start} />} />
+      ) : (
+        <List hasDividers>
+          {projects.map(p => (
+            <ListItem
+              key={p.id}
+              href={`/projects/${p.id}`}
+              label={p.title}
+              description={[p.voice_name ?? 'No voice chosen', p.duration_ms ? clock(p.duration_ms) : null,
+                `edited ${new Date(p.updated_at).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}`]
+                .filter(Boolean).join(' · ')}
+            />
+          ))}
+        </List>
+      )}
       {isTestAudio && <TestClip />}
     </VStack>
   );
 }
+
 
 function TestClip() {
   const [job, setJob] = useState<Job | null>(null);

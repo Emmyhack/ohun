@@ -22,7 +22,8 @@
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "wavesurfer.js": "8.1.7"
   },
   "devDependencies": {
     "@astryxdesign/cli": "0.7.36",

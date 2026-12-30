@@ -85,7 +85,7 @@ class MediaEngine:
         if end - start < ASR_RATE:  # under a second of speech: nothing to check
             return EngineResult(None, 0, {"transcript_score": 0.0, "speaker_score": 0.0})
         said = said[start:end]
-        words_score = max(0.0, 1.0 - audio.word_error_rate(phrase, self.transcribe(said)))
+        words_score = audio.letters_score(phrase, self.transcribe(said))
         speaker_score = float(self.embed(said) @ self.embed(ref))
         # Scores only: the API applies the thresholds, so they live in one place.
         return EngineResult(None, 0, {"transcript_score": round(words_score, 4), "speaker_score": round(speaker_score, 4)})

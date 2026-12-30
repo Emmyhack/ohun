@@ -84,3 +84,25 @@ def word_error_rate(reference: str, heard: str) -> float:
             cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (r != h))
         prev = cur
     return prev[-1] / len(ref)
+
+
+def _edit_distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+        prev = cur
+    return prev[-1]
+
+
+def letters_score(reference: str, heard: str) -> float:
+    """1 minus the character error rate on letters alone, spaces removed.
+
+    Recognition often joins or splits short words ("shoe yam" -> "shuyam"); counting whole words would
+    refuse the right person for that. Saying different words still scores low.
+    """
+    ref, hyp = "".join(words(reference)), "".join(words(heard))
+    if not ref:
+        return 0.0
+    return max(0.0, 1.0 - _edit_distance(ref, hyp) / len(ref))

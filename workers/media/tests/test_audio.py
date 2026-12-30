@@ -45,3 +45,11 @@ def test_word_error_rate():
     assert audio.word_error_rate(ref, "every morning I run to the junction") == 1 / 7
     assert audio.word_error_rate(ref, "") == 1
     assert audio.word_error_rate("don’t stop", "don't stop") == 0
+
+
+def test_consent_words_tolerate_joined_words_but_not_other_words():
+    phrase = "early apple garden motor chair shoe yam kettle"
+    assert audio.letters_score(phrase, "early apple garden motor chair shuyam kettle") > 0.9
+    assert audio.letters_score(phrase, phrase.upper() + ".") == 1
+    assert audio.letters_score(phrase, "the quick brown fox jumps over the lazy dog") < 0.5
+    assert audio.letters_score(phrase, "early apple garden") < 0.5  # only part of it

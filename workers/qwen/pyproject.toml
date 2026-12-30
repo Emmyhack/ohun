@@ -1,0 +1,25 @@
+[project]
+name = "ohun-worker-qwen"
+version = "0.1.0"
+description = "Script to voice: Qwen3 TTS Base with a speech recognition check on every take (sections 4.1 and 8)"
+requires-python = "==3.12.*"
+dependencies = [
+  "ohun-worker-common",
+  "qwen-tts==0.1.1",
+  "faster-whisper==1.2.1",
+  "numpy<2.6",  # numba (via librosa in qwen-tts) supports up to 2.5; without this cap uv picks a numba beta that breaks
+  "numba>=0.68",
+  "soundfile",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+ohun-worker-common = { path = "../common", editable = true }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

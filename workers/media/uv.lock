@@ -640,6 +640,9 @@ dependencies = [
 [package.metadata]
 requires-dist = [{ name = "httpx" }]
 
+[package.metadata.requires-dev]
+dev = [{ name = "pytest" }]
+
 [[package]]
 name = "ohun-worker-media"
 version = "0.1.0"

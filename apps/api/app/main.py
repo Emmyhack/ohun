@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import errors
 from app.config import get_settings
 from app.db import get_engine
-from app.routes import dev, files, internal, jobs, voices
+from app.routes import dev, files, internal, jobs, projects, voices
 from app.services import queue, uploads
 
 log = logging.getLogger("ohun")
@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
 
     app.include_router(jobs.router)
     app.include_router(voices.router)
+    app.include_router(projects.router)
     app.include_router(files.router)
     app.include_router(internal.router)
     if s.fake_engines:
