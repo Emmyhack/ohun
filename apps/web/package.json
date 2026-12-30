@@ -1,0 +1,41 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "migrate:auth": "node --env-file-if-exists=../../.env scripts/migrate-auth.mjs",
+    "api:types": "openapi-typescript ../api/openapi.json -o src/lib/api/schema.d.ts"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.36",
+    "@astryxdesign/theme-neutral": "0.7.36",
+    "@fontsource-variable/noto-sans": "^6.0.1",
+    "@fontsource-variable/noto-serif": "^6.0.1",
+    "@stylexjs/stylex": "^0.19.2",
+    "better-auth": "1.7.32",
+    "next": "16.5.3",
+    "nodemailer": "^7.0.13",
+    "pg": "^8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "0.7.36",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "openapi-typescript": "^7.13.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}

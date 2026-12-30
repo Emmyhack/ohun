@@ -1,0 +1,53 @@
+# Whole product on one laptop, no GPU: docker compose up   (then open http://localhost:3000)
+# Fake engines only. Real GPU workers run elsewhere and only need API_URL and their own WORKER_TOKEN.
+x-env: &env
+  PRODUCT_NAME: Ohun
+  APP_URL: http://localhost:3000
+  API_URL: http://localhost:8000
+  DATABASE_URL: postgresql://ohun:ohun@db:5432/ohun
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-compose-local-only-change-me}
+  STORAGE_SIGNING_KEY: ${STORAGE_SIGNING_KEY:-compose-local-only-change-me}
+  STORAGE_DIR: /data/bucket
+  FAKE_ENGINES: "true"
+  ENABLE_NAIJA_ENGINE: "false"
+
+services:
+  db:
+    image: postgres:16
+    environment: {POSTGRES_USER: ohun, POSTGRES_PASSWORD: ohun, POSTGRES_DB: ohun}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "ohun"], interval: 2s, retries: 30}
+
+  api:
+    build: apps/api
+    environment:
+      <<: *env
+      AUTH_JWKS_URL: http://web:3000/api/auth/jwks  # fetched inside the network; tokens still name APP_URL
+    ports: ["8000:8000"]
+    volumes: [bucket:/data]
+    depends_on: {db: {condition: service_healthy}}
+
+  web:
+    build: apps/web
+    environment: *env
+    ports: ["3000:3000"]
+    depends_on: {db: {condition: service_healthy}}
+
+  worker-token:
+    build: apps/api
+    environment: *env
+    command: ["sh", "-c", "uv run --no-dev alembic upgrade head && [ -s /tokens/qwen ] || uv run --no-dev python -m app.cli issue-worker-token qwen compose > /tokens/qwen"]
+    volumes: [tokens:/tokens]
+    depends_on: {db: {condition: service_healthy}}
+
+  worker-qwen:
+    build: workers/common
+    # Shares the API's network so signed links to localhost:8000 work from here and from the browser.
+    network_mode: "service:api"
+    environment: {API_URL: "http://localhost:8000", FAKE_ENGINES: "true", ENGINE: qwen}
+    volumes: [tokens:/tokens:ro]
+    depends_on:
+      api: {condition: service_started}
+      worker-token: {condition: service_completed_successfully}
+
+volumes: {db: {}, bucket: {}, tokens: {}}

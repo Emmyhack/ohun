@@ -1,0 +1,777 @@
+# Ohun: voice studio build specification
+
+> Ohun turns a script, or an existing recording, into a voiceover in the user's own voice and their own style of delivery. This file is the complete brief for a coding agent. Build it in the phase order given in section 14 and do not skip a gate.
+
+Working name: Ohun. Keep it in one constant called `PRODUCT_NAME`, since it has not been checked for trademarks.
+First user: Nigerian content creators making videos, adverts and training audio.
+Versions and commands marked "checked" were run on 28 December 2026.
+
+## 1. Rules for the agent
+
+1. Read this whole file before writing code. Then write a short plan for the current phase only.
+2. Finish a phase, run its acceptance checks, and show the results before starting the next one.
+3. If a library disagrees with this file, trust the installed version's own docs, make the smallest change that works, and record it in `DECISIONS.md`.
+4. Never invent a metric, testimonial, customer logo or price. Leave a labelled gap instead.
+5. Never claim audio quality is good because the code runs. A person has to listen.
+6. Do not add services, frameworks or abstractions that this file does not name. No Redis, no Kubernetes, no microservices beyond the engine workers.
+7. Steps marked HUMAN need the owner. Stop, say exactly what you need, and carry on with anything that is not blocked.
+8. Never commit secrets, voice recordings or model weights.
+
+## 2. What the product does
+
+### Version one
+* **Create a voice.** The user records short clips in several styles and passes a live consent check.
+* **Script to voiceover.** Paste a script, choose a style for each line, make the audio.
+* **Fix one line.** Regenerate a single line without touching the others. Old takes are kept.
+* **Revoice a recording.** Upload a voiceover and get it back in the user's own voice, in one of two modes:
+  * Keep the original delivery: same timing and emotion, new voice.
+  * Use my delivery: voice, accent and emotion move toward the user's sample.
+* **Pronunciation list.** Tell the product how to say names, brands and slang.
+* **Export.** WAV, MP3 and SRT subtitles.
+* **Protection.** Every export carries an inaudible watermark, and a public page checks a file for it.
+
+### Later, not now
+Team voices, public API, translation, video timeline sync, mobile apps, live voice changing, a voice marketplace. Leave no stub code for these.
+
+### Hard limits
+* A user can only generate with a voice they own that has passed consent. There is no admin bypass.
+* No celebrity or public figure voices, and no uploading a file as proof of consent.
+* No singing in version one.
+
+## 3. Language choice and why
+
+* **TypeScript** for the web app. The chosen design system is React, and typed API clients prevent a whole class of bugs.
+* **Python 3.12** for the API and the speech workers. Every speech model used here ships as a Python package, so any other language would only wrap Python.
+* Rust or Go would add a third toolchain with no gain. The GPU model is the slow part, not the web server.
+
+Stack:
+* Web: Next.js 16.5.3, React 19.3.1, TypeScript strict, Tailwind 4 (checked together)
+* Design system: Astryx 0.7.36 (checked, still in beta, so pin the exact version)
+* Auth: Better Auth with email code and Google sign in
+* API: FastAPI, Pydantic, SQLAlchemy 2 async, asyncpg, Alembic
+* Database: PostgreSQL 16 or newer. It also holds the job queue.
+* Files: any S3 compatible private bucket. Use a local folder driver in development.
+* Audio: ffmpeg
+* Packages: npm for the web app, uv for Python
+
+## 4. Speech engines
+
+Each engine runs in its own container. This is required, not a style choice: `qwen-tts` pins `transformers==4.57.3`, 9jaLingo asks for 4.56.0, and Seed VC needs numpy below 2. They cannot share one environment.
+
+### 4.1 Script to voice: Qwen3 TTS
+* Package `qwen-tts` 0.1.1, model `Qwen/Qwen3-TTS-12Hz-1.7B-Base`, Apache 2.0, output 24000 Hz.
+* It needs a reference clip and the exact transcript of that clip.
+* **Important:** the Base model does not accept style instructions. Style comes from the reference clip. That is why users record one clip per style, and why the app swaps the clip when the style changes.
+* Languages: English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian. It does not list any Nigerian language.
+
+```python
+import torch
+from qwen_tts import Qwen3TTSModel
+
+model = Qwen3TTSModel.from_pretrained(
+    "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+    device_map="cuda:0",
+    dtype=torch.bfloat16,
+    attn_implementation="flash_attention_2",  # use "sdpa" if flash attention is not installed
+)
+prompt = model.create_voice_clone_prompt(
+    ref_audio=sample_path, ref_text=sample_transcript, x_vector_only_mode=False,
+)
+torch.manual_seed(seed)
+wavs, sample_rate = model.generate_voice_clone(
+    text=[line], language=["English"], voice_clone_prompt=prompt,
+)
+```
+
+Load the model once per process. Keep built prompts in a small in memory cache keyed by sample id. Never write prompts to disk.
+
+### 4.2 Voice to voice: Seed VC version 2
+* Package `seed-vc` 0.4.3, output 22050 Hz, licence **GPL 3.0**.
+* Keep its worker in `workers/seedvc`, licensed GPL 3.0, as a separate process that speaks to the rest only over HTTP. Do not import it from the API and do not ship it to customers. HUMAN: have a lawyer confirm this before launch.
+* `convert_style=false` keeps the original delivery. `convert_style=true` moves accent and emotion toward the user's sample.
+* The documented entry point is below. For the worker, load the model once by following `app_vc_v2.py` in the project's repository, rather than starting this script for every job.
+
+```bash
+python inference_v2.py --source in.wav --target sample.wav --output out \
+  --diffusion-steps 25 --length-adjust 1.0 --convert-style true \
+  --intelligibility-cfg-rate 0.7 --similarity-cfg-rate 0.7
+```
+
+* Split long recordings at silences into pieces of at most 25 seconds, convert each one, then join with 20 ms crossfades. Limit input to 10 minutes.
+
+### 4.3 Nigerian languages: experimental, off by default
+No open engine has been proven good enough yet. Keep this behind `ENABLE_NAIJA_ENGINE=false` until one passes the gate in phase 0. Candidates:
+* `naijalingo-tts` 0.0.2 on PyPI. Its readme claims Nigerian English, Hausa, Igbo, Yoruba and Pidgin with cloning, under Apache 2.0. The readme shows only a placeholder model id, so HUMAN: get the real weights and their licence from 9jaLingo. Note that `pip install naijalingo-tts-2`, printed in that same readme, does not resolve.
+* `Toadoum/naija-tts` on Hugging Face, a Chatterbox fine tune for Hausa, Yoruba, Igbo and Nigerian English. Its own model card reports about 45 percent character error on Yoruba, so test it hard.
+* `9jaLingo/9jaLingo-TTS-African-ckpt-25k`, based on Spark TTS. Check the licence of the base model's weights as well as this one.
+
+Do not use `naijaml/f5-tts-yoruba` or YarnGPT local in the paid product. Both are listed under non commercial licences.
+Do not use plain Chatterbox as the main engine. Its readme says it was retired in August 2026.
+
+### 4.4 Supporting models
+* `faster-whisper` 1.2.1 (MIT): transcripts, word timings and quality checks.
+* `speechbrain` 1.1.2 (Apache 2.0) with an ECAPA speaker model: compares voices during consent. Check the model card licence.
+* `audioseal` 0.2.1 (MIT for code and weights): watermark.
+
+### 4.5 Engine contract
+The rest of the system never sees an engine's own API. Every worker implements this:
+
+```python
+class SpeechEngine(Protocol):
+    key: str
+    sample_rate: int
+    def load(self) -> None: ...
+    def run(self, kind: str, inputs: dict[str, Path], params: dict) -> EngineResult: ...
+    # EngineResult: wav_path, duration_ms, metadata
+```
+
+## 5. System design
+
+```
+Browser
+  |  pages, sign in               |  JSON and signed file links
+  v                               v
+Next.js web  -- signed JWT -->  FastAPI  ----  PostgreSQL (data and job queue)
+                                  ^   \-----  private bucket
+                                  |
+                     workers ask for jobs over HTTPS
+                                  |
+          qwen (GPU)     seedvc (GPU)     media (CPU)     naija (GPU, off)
+```
+
+* Workers pull work. They open no ports, so a rented GPU machine can sit anywhere.
+* Workers hold no database password and no bucket keys. A claimed job comes with short lived signed links for exactly the files it needs.
+* The web app never touches the `app` schema. FastAPI owns it. Better Auth owns the `auth` schema.
+* The browser gets a short lived JWT from Better Auth's JWT plugin. FastAPI checks it against the published key set and reads the user id from `sub`.
+* Browser progress updates use polling: every second for 10 seconds, then every 3 seconds. Stop when the tab is hidden.
+
+### Repository
+
+```
+ohun/
+  llm.txt  DESIGN.md  DECISIONS.md  compose.yaml  .env.example
+  apps/web/
+    src/app/(marketing)/       landing, verify, legal pages
+    src/app/(studio)/          projects, voices, revoice, settings
+    src/features/script/       script page, line, take list, player
+    src/features/voices/       recorder, consent, sample checks
+    src/features/revoice/
+    src/lib/api/               client generated from the OpenAPI file
+    src/themes/booth/
+  apps/api/
+    app/routes/  app/services/  app/models/  app/security/  migrations/  tests/
+  workers/
+    common/                    claim loop, heartbeat, file transfer
+    qwen/  media/  naija/
+    seedvc/                    GPL 3.0, isolated
+  evals/                       listening test scripts and results
+```
+
+## 6. Database
+
+Create this as the first Alembic migration. The schema, the claim query and the lease rules were tested before this file was written.
+
+```sql
+create schema if not exists app;
+
+create type app.voice_status as enum ('draft','verifying','ready','rejected','deleting');
+create type app.style_key    as enum ('natural','calm','excited','story','sales','serious');
+create type app.job_kind     as enum ('voice_verify','tts_segment','revoice','export','voice_delete');
+create type app.job_status   as enum ('queued','running','succeeded','failed','cancelled');
+create type app.engine_key   as enum ('qwen','seedvc','naija','media');
+
+create table app.voices (
+  id uuid primary key default gen_random_uuid(),
+  owner_id text not null,
+  name text not null check (char_length(name) between 1 and 60),
+  language text not null default 'en',
+  status app.voice_status not null default 'draft',
+  reject_reason text,
+  created_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+create index on app.voices (owner_id) where deleted_at is null;
+
+create table app.uploads (
+  id uuid primary key default gen_random_uuid(),
+  owner_id text not null,
+  purpose text not null check (purpose in ('sample','consent','revoice_source','verify')),
+  object_key text not null unique,
+  bytes bigint,
+  confirmed_at timestamptz,
+  expires_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table app.voice_samples (
+  id uuid primary key default gen_random_uuid(),
+  voice_id uuid not null references app.voices(id) on delete cascade,
+  style app.style_key not null,
+  object_key text not null,
+  transcript text not null,
+  duration_ms integer not null check (duration_ms between 3000 and 30000),
+  snr_db real,
+  created_at timestamptz not null default now(),
+  unique (voice_id, style)
+);
+
+create table app.consents (
+  id uuid primary key default gen_random_uuid(),
+  voice_id uuid references app.voices(id) on delete set null,
+  owner_id text not null,
+  phrase text not null,
+  policy_version text not null,
+  expires_at timestamptz not null,
+  object_key text,
+  transcript_score real,
+  speaker_score real,
+  passed boolean,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table app.projects (
+  id uuid primary key default gen_random_uuid(),
+  owner_id text not null,
+  voice_id uuid references app.voices(id) on delete set null,
+  title text not null default 'Untitled voiceover',
+  language text not null default 'en',
+  engine app.engine_key not null default 'qwen',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index on app.projects (owner_id, updated_at desc);
+
+create table app.segments (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references app.projects(id) on delete cascade,
+  position integer not null,
+  text text not null check (char_length(text) between 1 and 300),
+  style app.style_key not null default 'natural',
+  pause_after_ms integer not null default 250 check (pause_after_ms between 0 and 5000),
+  active_take_id uuid,
+  constraint segments_position_unique unique (project_id, position) deferrable initially deferred
+);
+
+create table app.jobs (
+  id uuid primary key default gen_random_uuid(),
+  owner_id text not null,
+  kind app.job_kind not null,
+  engine app.engine_key not null,
+  status app.job_status not null default 'queued',
+  payload jsonb not null,
+  result jsonb,
+  error_code text,
+  idempotency_key text not null,
+  attempts smallint not null default 0,
+  max_attempts smallint not null default 3,
+  priority smallint not null default 0,
+  run_after timestamptz not null default now(),
+  lease_token uuid,
+  lease_until timestamptz,
+  created_at timestamptz not null default now(),
+  finished_at timestamptz,
+  unique (owner_id, idempotency_key)
+);
+create index jobs_claim on app.jobs (engine, priority desc, created_at)
+  where status in ('queued','running');
+
+create table app.takes (
+  id uuid primary key default gen_random_uuid(),
+  segment_id uuid not null references app.segments(id) on delete cascade,
+  job_id uuid not null unique references app.jobs(id),
+  text_snapshot text not null,
+  style app.style_key not null,
+  seed bigint not null,
+  object_key text not null,
+  duration_ms integer not null,
+  words jsonb,
+  word_error_rate real,
+  needs_review boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table app.segments
+  add foreign key (active_take_id) references app.takes(id) on delete set null;
+
+create table app.pronunciations (
+  id uuid primary key default gen_random_uuid(),
+  owner_id text not null,
+  term text not null,
+  say_as text not null,
+  language text not null default 'en'
+);
+create unique index on app.pronunciations (owner_id, language, lower(term));
+
+create table app.renders (
+  id uuid primary key default gen_random_uuid(),
+  owner_id text not null,
+  project_id uuid references app.projects(id) on delete cascade,
+  job_id uuid not null unique references app.jobs(id),
+  kind text not null check (kind in ('script','revoice')),
+  wav_key text,
+  mp3_key text,
+  srt_key text,
+  duration_ms integer,
+  watermark_ok boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table app.credit_ledger (
+  id bigint generated always as identity primary key,
+  owner_id text not null,
+  delta_ms bigint not null check (delta_ms <> 0),
+  reason text not null check (reason in ('grant','purchase','reserve','release','refund')),
+  job_id uuid references app.jobs(id),
+  external_ref text unique,
+  created_at timestamptz not null default now(),
+  unique (job_id, reason)
+);
+create index on app.credit_ledger (owner_id);
+
+create table app.audit_log (
+  id bigint generated always as identity primary key,
+  actor_id text not null,
+  action text not null,
+  subject_id uuid,
+  meta jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+```
+
+Claiming a job:
+
+```sql
+with next as (
+  select id from app.jobs
+  where engine = $1
+    and attempts < max_attempts
+    and ((status = 'queued' and run_after <= now())
+      or (status = 'running' and lease_until < now()))
+  order by priority desc, created_at
+  for update skip locked
+  limit 1
+)
+update app.jobs j
+set status = 'running', attempts = attempts + 1,
+    lease_token = gen_random_uuid(), lease_until = now() + interval '90 seconds'
+from next where j.id = next.id
+returning j.id, j.kind, j.payload, j.attempts, j.lease_token;
+```
+
+Queue rules:
+* Heartbeat every 30 seconds extends the lease by 90 seconds.
+* Complete, fail and heartbeat must match both `id` and `lease_token` with status `running`. Zero rows updated means the worker lost the job, so it throws its result away.
+* A retryable failure goes back to `queued` with `run_after` pushed out by 10, then 60 seconds. A failure caused by bad input goes straight to `failed`.
+* Every minute, mark jobs `failed` with code `WORKER_LOST` when the lease has expired and no attempts remain, then release their credits.
+* Saving a result, creating the take or render, and settling credits happen in one transaction.
+
+Credits:
+* The balance is the sum of `delta_ms`. Never store it as a column.
+* Reserve an estimate when a job is created. On completion, write one `release` row that corrects it to the real length. On failure, release all of it.
+* Take a per owner advisory lock inside the transaction before checking the balance, so two requests cannot spend the same credit.
+
+## 7. API
+
+Base path `/v1`. JSON. Every read and write filters by the signed in owner, and someone else's id returns 404, not 403. Every endpoint that starts work requires an `Idempotency-Key` header and returns 202 with a job.
+
+Voices
+* `POST /voices` create a draft
+* `GET /voices`, `GET /voices/{id}`
+* `PUT /voices/{id}/samples/{style}` attach a confirmed upload
+* `POST /voices/{id}/consent` returns a random phrase and an expiry
+* `POST /voices/{id}/consent/{consent_id}/submit` attach the recording and start checking
+* `DELETE /voices/{id}` revoke and erase
+
+Projects
+* `POST /projects`, `GET /projects`, `GET /projects/{id}`, `PATCH /projects/{id}`, `DELETE /projects/{id}`
+* `PUT /projects/{id}/script` full text in, split lines out. Unchanged lines keep their takes.
+* `PATCH /segments/{id}` text, style, pause, active take
+* `POST /segments/{id}/takes` make a new take of one line
+* `POST /projects/{id}/generate` queue every line whose text or style no longer matches its active take
+* `POST /projects/{id}/export`
+
+Everything else
+* `POST /uploads` returns a signed upload link with fixed size, type and purpose
+* `POST /uploads/{id}/confirm` checks the real file on the server
+* `POST /revoice` upload id, voice id, style, `delivery: original | mine`, `rights_confirmed: true`
+* `GET /jobs/{id}`, `POST /jobs/{id}/cancel`
+* `GET /renders/{id}` returns signed download links that last 10 minutes
+* `GET, POST, PATCH, DELETE /pronunciations`
+* `GET /credits`
+* `POST /verify` public watermark check with strict rate limits
+* `POST /reports` public abuse report
+
+Internal, worker token only, blocked at the public edge
+* `POST /internal/jobs/claim`, `/heartbeat`, `/complete`, `/fail`
+
+Error shape:
+
+```json
+{ "error": { "code": "SAMPLE_TOO_NOISY", "message": "There is too much background noise. Try a quieter room.", "field": "sample", "request_id": "..." } }
+```
+
+Codes: `SAMPLE_TOO_SHORT`, `SAMPLE_TOO_LONG`, `SAMPLE_TOO_NOISY`, `SAMPLE_CLIPPED`, `CONSENT_EXPIRED`, `CONSENT_WORDS_MISMATCH`, `CONSENT_VOICE_MISMATCH`, `VOICE_NOT_READY`, `LINE_TOO_LONG`, `LANGUAGE_NOT_SUPPORTED`, `INSUFFICIENT_CREDIT`, `CONTENT_BLOCKED`, `ENGINE_FAILED`, `WORKER_LOST`, `RATE_LIMITED`.
+
+## 8. Audio pipeline
+
+### Sample intake
+1. Record in the browser with echo cancellation, noise suppression and automatic gain **off**. They damage the voice.
+2. On the server, probe with ffmpeg. Trust nothing the browser says about type or length.
+3. Convert to mono 24000 Hz WAV and trim silence at both ends.
+4. Reject a clip that is shorter than 8 seconds, longer than 25, clipped, or noisier than 15 dB signal to noise. Tune these numbers in phase 0.
+5. The user reads a supplied passage, so the transcript is known. Compare it with speech recognition and ask for another recording if they differ.
+
+Natural is required. Calm, excited, story, sales and serious are optional. A line that uses a missing style falls back to natural, and the screen says so.
+
+### Script preparation, in this order
+1. Normalise to Unicode NFC. Keep every tone mark and dotted letter.
+2. Split into sentences, then split any sentence over 300 characters at the nearest comma. Never split inside a number or an abbreviation.
+3. Apply the pronunciation list: longest term first, whole words only, ignoring case.
+4. Expand numbers, dates, percentages and money. `₦2,500` becomes "two thousand five hundred naira".
+5. Send the prepared text to the engine. Always show the user their original text.
+
+### Quality check on every take
+Transcribe the result and compare it with the prepared text. If word error is above 15 percent, or the length is far outside the expected range, retry once with a new seed. If it still fails, keep the better take, set `needs_review`, and show "Give this one a listen". Save word timings for the player and for subtitles. For languages the recogniser handles badly, skip the score and always ask for a listen.
+
+### Export, in this order
+1. Join active takes, add the chosen pauses, and use 10 ms fades to avoid clicks.
+2. Normalise to 16 LUFS below full scale with a true peak ceiling of 1.5 dB below.
+3. Embed the watermark across the whole file at 24000 Hz.
+4. Encode WAV and MP3 at 48000 Hz. At 24000 Hz, MP3 is capped at 160 kbps, so resample first to reach 192.
+5. Decode the finished MP3 and detect the watermark in it. If detection fails, the export fails. Never deliver an unmarked file.
+6. Write SRT from the word timings, two lines at most, 42 characters a line.
+
+```bash
+ffmpeg -i joined.wav -af "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=24000" -c:a pcm_s16le level.wav
+ffmpeg -i marked.wav -ar 48000 -c:a libmp3lame -b:a 192k out.mp3
+```
+
+The watermark message is only 16 bits, so it says "made by Ohun, key version N". It cannot identify a user. Match a file to an account through export records.
+
+## 9. Consent, safety and privacy
+
+Voice data can identify a person. Treat it like a fingerprint.
+
+Consent check:
+1. Server picks a random phrase of 8 to 12 common words that expires after 120 seconds and works once.
+2. The user reads it live in the browser. File upload is not offered on this screen.
+3. Pass needs both: the words match, and the speaker matches the natural sample. Set the speaker threshold from real test pairs in phase 0, not by guessing.
+4. Three failures lock the voice for an hour.
+5. Save the policy version, time and scores.
+
+This stops casual misuse. It does not stop a skilled attacker who plays audio into the microphone, so keep reports, limits and fast takedown working as well.
+
+Content rules:
+* Block scripts that impersonate a bank, a government body or a named public figure, or that ask a listener for a PIN, OTP, BVN or card number. Send borderline cases to review instead of guessing.
+* Honest uses must pass, such as a bank awareness advert saying "never share your OTP". Write tests for both sides.
+* A report disables downloads of the reported render until a person has looked at it.
+
+Privacy:
+* HUMAN: have a Nigerian data protection lawyer review the consent text, the impact assessment and any transfer of voice data to GPUs outside Nigeria, under the Nigeria Data Protection Act 2023 and its 2025 implementation directive.
+* Consent for cloning is its own clear action, separate from the terms of service.
+* Never train on user audio. If that ever changes, ask separately, with the default set to no.
+* Deleting a voice erases samples, the consent recording and cached prompts within 24 hours. Workers clear local files after every job. Keep the consent record without its audio. Ask whether to erase finished exports too.
+* Revoice sources are erased after 7 days, and public verify uploads within one hour.
+
+Security:
+* Private bucket, encryption at rest, signed links of 10 minutes or less, random object names.
+* Run ffmpeg on untrusted files with no network, a time limit, a memory limit and an allowed list of formats.
+* Strict content security policy, HTTP only cookies, exact origin list for cross origin requests.
+* Rate limit by user and by address on sign in, consent, generate, verify and reports.
+* Each worker has its own token, stored hashed, scoped to one engine, and easy to rotate.
+* Logs never contain scripts, transcripts, signed links or tokens.
+
+## 10. Design tools
+
+The three tools have separate jobs. When they disagree, this order wins:
+`DESIGN.md`, then Astryx, then Hallmark, then 21st.dev.
+
+* **Astryx** (Meta, MIT) is the component system for every studio screen.
+* **Hallmark** (MIT) sets the quality bar, builds the landing page, and audits every screen.
+* **21st.dev** is for finding references and filling gaps that Astryx does not cover. Restyle anything taken from it with our tokens. Never paste a block in as it comes, and check its licence.
+
+Install (Astryx, Hallmark and the 21st CLI were all checked):
+
+```bash
+npx create-next-app@latest apps/web --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes
+cd apps/web
+
+# Astryx
+npm install @astryxdesign/core@0.7.36 @astryxdesign/theme-neutral@0.7.36 @stylexjs/stylex
+npm install -D @astryxdesign/cli@0.7.36
+npx astryx init
+npm install @fontsource-variable/noto-sans @fontsource-variable/noto-serif
+
+# Hallmark
+npx skills add nutlope/hallmark --yes
+
+# 21st.dev
+npx @21st-dev/cli@latest login          # HUMAN: sign in, or set API_KEY_21ST
+npx @21st-dev/cli@latest skills install
+```
+
+Warnings:
+* The npm package called `hallmark` is an unrelated Markdown linter, and `astryx` is an empty placeholder. Install neither.
+* `@21st-dev/magic` is the old name. Use `@21st-dev/cli`.
+
+How to use them:
+* Before using any Astryx component run `npx astryx component <Name>`. Never guess props.
+* Write `DESIGN.md` from section 11 **before** calling Hallmark. It treats that file as a locked system and will not deal its own theme.
+* Search 21st with `npx @21st-dev/cli@latest find "audio recorder"`.
+* At the end of each screen run `hallmark audit <path>`, `npx astryx doctor` and `npx astryx docs is-my-code-good`, then fix what they find.
+
+## 11. Design direction
+
+### Idea
+The script is the interface. Voice artists work from a marked up script on a stand, so the main screen is a page of readable text, not a dashboard of cards. Everything else stays quiet.
+
+**One colour, one meaning.** Yellow marks the word being spoken right now. It appears nowhere else: not on buttons, badges, links or backgrounds. When audio plays, the highlight moves through the script like a pen. That is what people will remember.
+
+### Colour
+Tested contrast: body text 14.7 to 1 in light and 15.6 to 1 in dark. Ink on yellow is 11.2 to 1.
+* Page: `#EEF1F0` light, `#101816` dark
+* Surface: `#FBFCFC` light, `#182220` dark
+* Text: `#14201E` light, `#EAF0EE` dark
+* Secondary text: `#4A5956` light, `#A3B2AE` dark
+* Dividers: `#C9D1CF` light, `#2E3B38` dark. Decoration only.
+* Control outlines: `#7A8986` light, `#6F807C` dark
+* Primary action: ink `#14201E` light, `#EAF0EE` dark
+* Spoken word: `#FFCE1F` with `#14201E` text in both modes
+* Error: `#B3261E` light, `#FF9A90` dark
+* Success: `#1B6B47` light, `#7FD3A8` dark
+* Warning: `#8A5200` light, `#F2B45C` dark
+
+### Type
+Noto Sans for the interface and Noto Serif for script text. This choice is functional. Of 31 popular font families checked, most cannot draw Hausa `ɓ ɗ ƙ`, many miss Yoruba `ṣ` or Igbo `ṅ`, and several lack `₦`. The Noto pair draws all of them, including stacked tone marks.
+* Display: Noto Sans at 75 percent width, weight 800, tracking `-0.01em`
+* Script: Noto Serif, 20px on desktop and 18px on mobile, line height 1.6, at most 60 characters wide
+* Interface: 16px, with 14px as the smallest size
+* Times and durations: tabular figures
+
+If you change a font, first test this line: `Ẹ káàbọ̀. Ọ̀rẹ́ mi, ṣé dáadáa ni? Ị̀ bịala? Ɓarawo ya ƙi ɗaukar ₦2,500.`
+
+### Theme file
+This source was built with Astryx and rendered in Next.js.
+
+```ts
+// src/themes/booth/boothTheme.ts
+import {defineTheme} from '@astryxdesign/core/theme';
+import {neutralTheme} from '@astryxdesign/theme-neutral';
+
+export const colorModes = ['light', 'dark'];
+
+export const boothTheme = defineTheme({
+  name: 'booth',
+  extends: neutralTheme,
+  typography: {
+    scale: {base: 16, ratio: 1.2},
+    body: {family: 'Noto Sans Variable', fallbacks: 'system-ui, sans-serif'},
+    heading: {family: 'Noto Sans Variable', fallbacks: 'system-ui, sans-serif'},
+  },
+  radius: {base: 4, multiplier: 1},
+  motion: {tempo: 1, character: 'crisp'},
+  tokens: {
+    '--color-background-body': ['#EEF1F0', '#101816'],
+    '--color-background-surface': ['#FBFCFC', '#182220'],
+    '--color-text-primary': ['#14201E', '#EAF0EE'],
+    '--color-text-secondary': ['#4A5956', '#A3B2AE'],
+    '--color-border': ['#C9D1CF', '#2E3B38'],
+    '--color-accent': ['#14201E', '#EAF0EE'],
+    '--color-on-accent': ['#FBFCFC', '#101816'],
+  },
+  localTokens: {
+    '--booth-spoken': '#FFCE1F',
+    '--booth-on-spoken': '#14201E',
+  },
+});
+```
+
+```js
+// src/themes/booth/boothTheme.doc.mjs
+/** @type {import('@astryxdesign/cli/authoring').ThemeDoc} */
+export default {
+  type: 'theme',
+  name: 'booth',
+  displayName: 'Booth',
+  description: 'Voice studio theme. Ink actions, one yellow for the word being spoken.',
+  maintained: false,
+};
+```
+
+```bash
+npx astryx theme build src/themes/booth/boothTheme.ts
+npx astryx theme add booth
+```
+
+```css
+/* src/app/globals.css: the layer line must stay first */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@fontsource-variable/noto-sans/wdth.css";
+@import "@fontsource-variable/noto-serif/index.css";
+@import "@astryxdesign/core/tailwind-theme.css";
+@import "tailwindcss/utilities.css" layer(utilities);
+
+html, body { overflow-x: clip; }
+.script  { font-family: "Noto Serif Variable", serif; font-size: 1.25rem; line-height: 1.6; max-width: 60ch; }
+.display { font-stretch: 75%; font-weight: 800; letter-spacing: -0.01em; }
+.spoken  { background: var(--booth-spoken); color: var(--booth-on-spoken); }
+```
+
+Wrap the app in `<Theme theme={themes[defaultThemeSlug]}>` inside a client component, importing both values from the generated `src/astryx-themes.ts`. Move the remaining colours above into `localTokens` so no component holds a raw colour.
+
+### Avoid
+Purple gradients, glowing orbs, fake waveforms, robot or microphone clip art, cards inside cards, small capitals above headings, emoji as icons, glass blur, and three equal feature boxes.
+
+### Motion
+* The highlight moves word by word with the audio. It is the only motion that calls for attention.
+* Other feedback takes 120 to 200 ms and only uses transform and opacity.
+* With reduced motion on, the highlight jumps from word to word and nothing else moves.
+
+## 12. Screens
+
+### Script page, the main screen
+Desktop layout:
+
+```
+Title                                   Voice: Emmanuel     Export
+------------------------------------------------------------------
+ Natural   Good morning Lagos. Today I want to      0:04   Play
+           show you something new.
+ Excited   It sounds exactly like me.               0:02   Play
+           3 takes    Remake    Pause after: short
+ Story     Paste or write the next line
+------------------------------------------------------------------
+ Play all        0:06 of 0:42                 Make voiceover
+```
+
+* The left margin holds the style, the centre holds the script, and the right holds length and playback. Tools for a line appear on focus or tap as well as hover.
+* Editing a line marks it "Changed" and keeps the old audio playable until a new take is ready.
+* "Make voiceover" only makes the lines that need it, and shows the credit cost first.
+* Selecting text offers "Set pronunciation".
+* Show real waveforms from real audio only, and only on the open line. Use wavesurfer.js 8.
+* Keys: Space plays when the cursor is not in text, Ctrl or Command with Enter remakes the line, arrows move between lines.
+* On mobile, style sits above the line, the player sticks to the bottom, and targets are at least 44px.
+
+### Create a voice
+Three steps: record, prove it is you, done.
+* Show a live level meter and plain advice such as "A bit closer to the mic".
+* Let the user play a clip back and redo it before moving on.
+* Handle a blocked microphone, no microphone, a call interrupting, and Safari's different recording format.
+* On the consent step, show the phrase large, the time left, and one sentence on what is stored and how to delete it.
+* End by speaking one line in the new voice, so the reward comes immediately.
+
+### Revoice
+Upload, choose a voice, choose "Keep the original delivery" or "Use my delivery", confirm rights, listen to both versions side by side. Switching between them keeps the playback position. A "Turn into script" button sends the transcript to a new project.
+
+### Other screens
+* Projects: a plain list with title, voice, length and last edit
+* Voices: samples by style, play, add a style, delete
+* Settings: pronunciation list, credits, export data, delete account
+* Verify, public: drop a file, get "Made with Ohun" or "No Ohun mark found". Say clearly that a missing mark does not prove a recording is real.
+* Landing, built with Hallmark: the first screen is a working script page with a real sample that plays and highlights. HUMAN: supply a real recording with permission. Until then show the page without a play button.
+
+### States every screen needs
+Empty, loading, partly done, failed, offline, out of credit, and very long content.
+
+### Words
+Say what happens, in plain language. Use the same verb on the button and in the result.
+* "Make voiceover", then "Voiceover ready"
+* "We couldn't make line 4. Your credit was returned. Try again."
+* Never say "inference", "zero shot", "embedding" or "segment" to a user.
+
+### Accessibility
+WCAG 2.2 AA. Full keyboard use, visible focus, labels on every control, polite announcements for job progress, transcripts for all audio, no meaning carried by colour alone, and a usable layout at 200 percent zoom and 360px width.
+
+## 13. Settings, testing and running it
+
+`.env.example`:
+
+```
+PRODUCT_NAME=Ohun
+APP_URL=http://localhost:3000
+API_URL=http://localhost:8000
+DATABASE_URL=
+BETTER_AUTH_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+SMTP_URL=
+STORAGE_DRIVER=local
+S3_ENDPOINT=
+S3_BUCKET=
+S3_ACCESS_KEY=
+S3_SECRET_KEY=
+WORKER_TOKEN=
+ENABLE_NAIJA_ENGINE=false
+FAKE_ENGINES=true
+PAYSTACK_SECRET_KEY=
+```
+
+`FAKE_ENGINES=true` runs workers that return a short generated tone after a delay. The entire product must run on a laptop without a GPU this way. Show a visible "Test audio" label whenever it is on, and refuse to start in production with it on.
+
+Tests that must exist:
+* API: owner isolation on every route, idempotent job creation, every error code
+* Queue: two workers never share a job, a dead worker's job is retried, a late result is refused
+* Credits: parallel requests cannot overspend, failure returns everything
+* Text: money, numbers, abbreviations, tone marks, pronunciation order
+* Audio: loudness, no clicks at joins, watermark found after MP3 encoding, SRT times rise
+* Safety: expired phrase, wrong words, wrong speaker, blocked script, allowed awareness advert
+* Browser: Playwright covers create voice, make a voiceover, fix a line, export, delete voice, at 360px and 1440px, with axe checks
+
+Production:
+* Web and API on any container host with managed PostgreSQL and daily backups. Test a restore.
+* GPU workers on a rented card. Start with 16 GB as a guess, measure real memory and speed in phase 0, then choose.
+* Scale workers on the age of the oldest queued job. Allow zero GPU workers when idle, and tell the user when a machine is waking up.
+* Track queue age, job failures by code, seconds of compute per second of audio, share of takes remade, and cost per finished minute. Share of takes remade is the best sign of real quality.
+* Alert when the oldest job passes 2 minutes, failures pass 5 percent, or any watermark check fails.
+
+## 14. Build order
+
+### Phase 0: prove the voice
+No interface. Record HUMAN samples in three styles. Run 20 fixed scripts, covering plain English, Nigerian names, naira amounts and Pidgin, through Qwen and each Nigerian candidate that has clear licence terms. Run 10 recordings through Seed VC in both modes.
+**Gate:** at least 10 people who know the speaker listen blind. Continue with an engine only if 7 of 10 say "that is them" and the average naturalness is 3.5 out of 5 or better. If accent is what fails, try the published single speaker fine tuning for Qwen with consented recordings before building further. Record speed, memory and cost per minute.
+
+### Phase 1: foundation
+Repository, compose file, schema, sign in, storage, job queue, fake engines, theme, app shell.
+**Done when** a signed in user starts a fake job, a killed worker's job recovers, and all queue tests pass.
+
+### Phase 2: voices and consent
+Recorder, sample checks, consent, deletion.
+**Done when** another person's voice is refused, and a deleted voice leaves no audio in the bucket.
+
+### Phase 3: script to voiceover
+Script page, real Qwen worker, takes, pronunciation, quality check, highlight.
+**Done when** a 300 word script is made, one line is fixed without changing the others, and the highlight follows the speech.
+
+### Phase 4: export and proof
+Joining, loudness, watermark, MP3, WAV, SRT, public verify page.
+**Done when** the watermark is found in the final MP3 after it has been trimmed to its middle 10 seconds.
+
+### Phase 5: revoice
+Seed VC worker, both delivery modes, comparison player.
+**Done when** a 3 minute recording comes back within 2 percent of its original length in "original" mode, with no audible joins.
+
+### Phase 6: launch
+Content rules, reports, credits, landing page, load test, accessibility check, legal pages. Add Paystack only after the owner sets prices from the measured cost. Verify the signature on every webhook, treat the webhook as the source of truth, and use the payment reference as `external_ref` so a repeat never adds credit twice.
+**Done when** every test passes, Hallmark's audit has no open failures, and the HUMAN legal items are signed off.
+
+## 15. Definition of done
+
+* The product runs from a clean clone with one documented command and no GPU.
+* No secrets, voice files or weights are in the repository.
+* Every number shown to a user comes from real data.
+* Every screen has been looked at in light, dark, 360px and 1440px, not only tested.
+* `DECISIONS.md` lists each change from this file and why.
+
+## 16. References
+
+* [Astryx](https://github.com/facebook/astryx): run `npx astryx docs` for the installed version
+* [Hallmark](https://github.com/nutlope/hallmark)
+* [21st.dev agent docs](https://21st.dev/llms.txt)
+* [Qwen3 TTS](https://github.com/QwenLM/Qwen3-TTS)
+* [Seed VC](https://github.com/Plachtaa/seed-vc)
+* [AudioSeal](https://github.com/facebookresearch/audioseal)
+* [Nigeria data protection directive](https://ndpc.gov.ng/wp-content/uploads/2025/07/NDP-ACT-GAID-2025-MARCH-20TH.pdf)

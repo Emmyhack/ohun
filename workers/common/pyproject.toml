@@ -1,0 +1,9 @@
+[project]
+name = "ohun-worker-common"
+version = "0.1.0"
+description = "Claim loop, heartbeat and file transfer shared by every engine worker"
+requires-python = "==3.12.*"
+dependencies = ["httpx"]
+
+[tool.uv]
+package = false
