@@ -24,7 +24,8 @@ async def heartbeat(body: Lease, _: str = Depends(worker_engine), conn: AsyncCon
 
 @router.post("/complete", response_model=Ack)
 async def complete(body: Complete, _: str = Depends(worker_engine), conn: AsyncConnection = Depends(connection)):
-    return Ack(ok=await queue.complete(conn, body.id, body.lease_token, body.duration_ms, body.metadata))
+    return Ack(ok=await queue.complete(conn, body.id, body.lease_token, body.duration_ms, body.metadata,
+                                       body.has_output))
 
 
 @router.post("/fail", response_model=Ack)

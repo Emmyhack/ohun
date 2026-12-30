@@ -48,7 +48,10 @@ def token_for(user: str, **overrides) -> str:
 @pytest.fixture(autouse=True)
 async def clean():
     async with get_engine().begin() as conn:
-        await conn.execute(text("truncate app.credit_ledger, app.jobs, app.worker_tokens, app.audit_log cascade"))
+        await conn.execute(text("truncate app.credit_ledger, app.jobs, app.worker_tokens, app.audit_log, "
+                                "app.voice_samples, app.consents, app.uploads, app.voices cascade"))
+    import shutil
+    shutil.rmtree(os.environ["STORAGE_DIR"], ignore_errors=True)  # each test starts with an empty bucket
     yield
 
 

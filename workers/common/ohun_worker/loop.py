@@ -85,10 +85,12 @@ class Worker:
                 if lost.is_set():
                     log.warning("lost the lease on %s; throwing the result away", job["id"])
                     return True
-                self.files.put(job["output"]["put_url"], content=result.wav_path.read_bytes(),
-                               headers={"content-type": "audio/wav"}).raise_for_status()
+                if result.wav_path is not None:
+                    self.files.put(job["output"]["put_url"], content=result.wav_path.read_bytes(),
+                                   headers={"content-type": "audio/wav"}).raise_for_status()
                 ok = self._post("/internal/jobs/complete",
-                                {**lease, "duration_ms": result.duration_ms, "metadata": result.metadata})
+                                {**lease, "duration_ms": result.duration_ms, "metadata": result.metadata,
+                                 "has_output": result.wav_path is not None})
                 if not ok:
                     log.warning("job %s was no longer ours; result refused", job["id"])
                 return True

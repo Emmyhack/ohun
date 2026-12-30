@@ -36,7 +36,7 @@ services:
   worker-token:
     build: apps/api
     environment: *env
-    command: ["sh", "-c", "uv run --no-dev alembic upgrade head && [ -s /tokens/qwen ] || uv run --no-dev python -m app.cli issue-worker-token qwen compose > /tokens/qwen"]
+    command: ["sh", "-c", "uv run --no-dev alembic upgrade head && for e in qwen media; do [ -s /tokens/$$e ] || uv run --no-dev python -m app.cli issue-worker-token $$e compose > /tokens/$$e; done"]
     volumes: [tokens:/tokens]
     depends_on: {db: {condition: service_healthy}}
 
@@ -50,4 +50,13 @@ services:
       api: {condition: service_started}
       worker-token: {condition: service_completed_successfully}
 
-volumes: {db: {}, bucket: {}, tokens: {}}
+  worker-media:  # always real: sample checks and the consent check run on CPU
+    build: {context: workers, dockerfile: media/Dockerfile}
+    network_mode: "service:api"
+    environment: {API_URL: "http://localhost:8000"}
+    volumes: [tokens:/tokens:ro, models:/models]
+    depends_on:
+      api: {condition: service_started}
+      worker-token: {condition: service_completed_successfully}
+
+volumes: {db: {}, bucket: {}, tokens: {}, models: {}}

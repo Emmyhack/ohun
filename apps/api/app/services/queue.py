@@ -1,6 +1,7 @@
 """The job queue in PostgreSQL (section 6: claim query, lease rules, queue rules)."""
 
 import json
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from uuid import UUID
 
@@ -13,6 +14,10 @@ from app.services import credits, storage
 LEASE = "interval '90 seconds'"
 RETRY_DELAYS_S = (10, 60)  # first retry after 10 seconds, later ones after 60
 CLAIM_SQL = text(Path(__file__).with_name("claim.sql").read_text().replace("$1", "cast(:engine as app.engine_key)"))
+
+# Per-kind follow-up, run inside the transaction that records the result: kind -> (on_complete, on_fail).
+HOOKS: dict[str, tuple[Callable[[AsyncConnection, dict, dict], Awaitable[None]],
+                       Callable[[AsyncConnection, dict, str], Awaitable[None]]]] = {}
 
 JOB_COLUMNS = ("id, kind::text, engine::text, status::text, payload, result, error_code, attempts, "
                "max_attempts, created_at, finished_at")
@@ -57,6 +62,9 @@ async def cancel(conn: AsyncConnection, owner_id: str, job_id: UUID) -> dict:
     ), {"j": job_id, "o": owner_id})).first()
     if row is None:
         raise ApiError("CONFLICT", 409, message="This job has already finished.")
+    job = await get(conn, owner_id, job_id)
+    if job["kind"] in HOOKS:
+        await HOOKS[job["kind"]][1](conn, {**job, "owner_id": owner_id}, "CANCELLED")
     await credits.settle(conn, job_id, used_ms=0)
     return await get(conn, owner_id, job_id)
 
@@ -82,18 +90,23 @@ async def heartbeat(conn: AsyncConnection, job_id: UUID, lease_token: UUID) -> b
     return row is not None
 
 
-async def complete(conn: AsyncConnection, job_id: UUID, lease_token: UUID, duration_ms: int, metadata: dict) -> bool:
-    """Saves the result and settles credits in the caller's single transaction. False = lease lost."""
-    key = output_key(job_id, lease_token)
-    if not storage.exists(key):
+async def complete(conn: AsyncConnection, job_id: UUID, lease_token: UUID, duration_ms: int, metadata: dict,
+                   has_output: bool = True) -> bool:
+    """Saves the result, runs the kind's follow-up and settles credits in one transaction. False = lease lost."""
+    key = output_key(job_id, lease_token) if has_output else None
+    if key and not storage.exists(key):
         raise ApiError("INVALID_REQUEST", 422, field="output", message="The output file was not uploaded.")
     result = {"object_key": key, "duration_ms": duration_ms, "metadata": metadata}
     row = (await conn.execute(text(
         "update app.jobs set status = 'succeeded', result = cast(:r as jsonb), finished_at = now(), "
-        f"lease_token = null, lease_until = null where {_HELD} returning id"
-    ), {"j": job_id, "t": lease_token, "r": _json(result)})).first()
+        f"lease_token = null, lease_until = null where {_HELD} returning id, kind::text, owner_id, payload"
+    ), {"j": job_id, "t": lease_token, "r": _json(result)})).mappings().first()
     if row is None:
+        if key:
+            storage.delete(key)  # the worker lost the job; its file is thrown away too
         return False
+    if row["kind"] in HOOKS:
+        await HOOKS[row["kind"]][0](conn, dict(row), result)
     await credits.settle(conn, job_id, used_ms=duration_ms)
     return True
 
@@ -111,23 +124,28 @@ async def fail(conn: AsyncConnection, job_id: UUID, lease_token: UUID, code: str
             "run_after = now() + make_interval(secs => :d) where id = :j"
         ), {"j": job_id, "c": code, "d": delay})
     else:
-        await conn.execute(text(
-            "update app.jobs set status = 'failed', error_code = :c, finished_at = now(), "
-            "lease_token = null, lease_until = null where id = :j"
-        ), {"j": job_id, "c": code})
-        await credits.settle(conn, job_id, used_ms=0)
+        await _final_failure(conn, job_id, code)
     return True
+
+
+async def _final_failure(conn: AsyncConnection, job_id: UUID, code: str) -> None:
+    row = (await conn.execute(text(
+        "update app.jobs set status = 'failed', error_code = :c, finished_at = now(), "
+        "lease_token = null, lease_until = null where id = :j returning id, kind::text, owner_id, payload"
+    ), {"j": job_id, "c": code})).mappings().one()
+    if row["kind"] in HOOKS:
+        await HOOKS[row["kind"]][1](conn, dict(row), code)
+    await credits.settle(conn, job_id, used_ms=0)
 
 
 async def sweep(conn: AsyncConnection) -> int:
     """Every minute: a job whose lease ran out with no attempts left fails as WORKER_LOST, credits returned."""
     lost = (await conn.execute(text(
-        "update app.jobs set status = 'failed', error_code = 'WORKER_LOST', finished_at = now(), "
-        "lease_token = null, lease_until = null "
-        "where status = 'running' and lease_until < now() and attempts >= max_attempts returning id"
+        "select id from app.jobs where status = 'running' and lease_until < now() and attempts >= max_attempts "
+        "for update skip locked"
     ))).scalars().all()
     for job_id in lost:
-        await credits.settle(conn, job_id, used_ms=0)
+        await _final_failure(conn, job_id, "WORKER_LOST")
     return len(lost)
 
 

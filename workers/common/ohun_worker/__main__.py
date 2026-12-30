@@ -16,6 +16,7 @@ def main() -> None:
     ap.add_argument("--engine", required=True, choices=ENGINES)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # request lines would include signed links (section 9)
     token = os.environ.get("WORKER_TOKEN")
     if not token:
         sys.exit("WORKER_TOKEN is not set")

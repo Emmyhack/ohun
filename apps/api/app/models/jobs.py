@@ -29,11 +29,13 @@ class Lease(BaseModel):
 class Complete(Lease):
     duration_ms: int = Field(ge=0)
     metadata: dict = {}
+    has_output: bool = True
 
 
 class Fail(Lease):
     code: Literal["ENGINE_FAILED", "WORKER_LOST", "SAMPLE_TOO_SHORT", "SAMPLE_TOO_LONG", "SAMPLE_TOO_NOISY",
-                  "SAMPLE_CLIPPED", "LANGUAGE_NOT_SUPPORTED", "INVALID_REQUEST"]
+                  "SAMPLE_CLIPPED", "SAMPLE_WORDS_MISMATCH", "LANGUAGE_NOT_SUPPORTED", "UPLOAD_INVALID",
+                  "INVALID_REQUEST"]
     retryable: bool
 
 

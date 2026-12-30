@@ -51,3 +51,12 @@ def exists(key: str) -> bool:
 
 def size(key: str) -> int:
     return path_for(key).stat().st_size
+
+
+def delete(key: str) -> None:
+    path_for(key).unlink(missing_ok=True)
+
+
+def all_keys() -> list[str]:
+    root = Path(get_settings().storage_dir).resolve()
+    return [str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()] if root.exists() else []

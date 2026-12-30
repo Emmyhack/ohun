@@ -1,0 +1,26 @@
+[project]
+name = "ohun-worker-media"
+version = "0.1.0"
+description = "CPU worker: sample checks and the consent check (sections 8 and 9)"
+requires-python = "==3.12.*"
+dependencies = [
+  "ohun-worker-common",
+  "numpy",
+  "soundfile",
+  "faster-whisper==1.2.1",
+  "speechbrain==1.1.2",
+  "torch",
+  "torchaudio",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+ohun-worker-common = { path = "../common", editable = true }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

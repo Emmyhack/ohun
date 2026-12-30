@@ -7,7 +7,7 @@ from typing import Protocol
 
 @dataclass
 class EngineResult:
-    wav_path: Path
+    wav_path: Path | None  # None for checks that produce no audio, such as consent
     duration_ms: int
     metadata: dict = field(default_factory=dict)
 

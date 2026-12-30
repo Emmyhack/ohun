@@ -56,3 +56,33 @@ Changes from the build specification, and why.
   the owner to sign in (HUMAN).
 - **`compose.yaml` is written but not yet run**: Docker was not running on the build machine. `./dev.sh` is the
   tested one-command start.
+
+## Phase 2
+
+- **The media worker is always real.** `FAKE_ENGINES=true` fakes only the GPU engines. Sample checks and the
+  consent check run on CPU with ffmpeg, faster-whisper 1.2.1 (`small.en`, set by `MEDIA_WHISPER_MODEL`) and the
+  speechbrain 1.1.2 ECAPA model, because a faked consent check would prove nothing. It has its own token,
+  `MEDIA_WORKER_TOKEN`.
+- **Sample checks and consent checks are both `voice_verify` jobs** on the `media` engine, told apart by
+  `params.step` (`sample` or `consent`). Section 6 has no other job kind for them. They cost no credit.
+- **Job follow-up runs in the queue's transaction.** When a job completes or finally fails, a per-kind hook writes
+  the sample, the consent scores or the voice status in the same transaction as the result (section 6).
+  Jobs that make no audio (consent) complete with `has_output: false`.
+- **New error code `SAMPLE_WORDS_MISMATCH`.** Section 8 asks for another recording when the words differ from the
+  passage, and section 7's list has no code for it. Also `UPLOAD_INVALID` for files that are not one audio stream
+  in an allowed format.
+- **`uploads.voice_id` and `uploads.content_type` (migration 0003).** Every upload is tied to its voice once used,
+  so deleting a voice can find all of its audio. Unused uploads expire after an hour and the minute sweep erases them.
+- **The cleaned sample is the only copy kept.** After a sample passes, the original upload is erased; a failed
+  sample keeps nothing. The consent recording is kept until the voice is deleted, as section 9 describes.
+- **Deleting a voice erases its audio at once**, rather than within 24 hours: samples, uploads and consent
+  recordings, and it cancels the voice's waiting jobs. The consent record stays, without audio. A result that
+  arrives late for a deleted voice is thrown away with its file.
+- **Thresholds.** Speaker match `CONSENT_SPEAKER_THRESHOLD` = 0.5 and words `CONSENT_WORDS_MIN_SCORE` = 0.8 are
+  provisional. Section 9 says to set the speaker threshold from real pairs in phase 0; run
+  `evals/consent/threshold.py` once the four participants have consented, then set it. In the phase 2 gate, computer
+  voice B reading the phrase scored 0.01 to 0.02 against voice A's sample, and A scored 0.71 to 0.83.
+- **Consent policy version `2026-12-30-draft`** until a lawyer reviews the consent text (HUMAN, section 9).
+- **Passages for story, sales and serious are new**; natural, calm and excited match `evals/passages.json`.
+- **Access logs drop query strings**, so signed links never reach the logs (section 9). Worker logs no longer
+  print request lines for the same reason.

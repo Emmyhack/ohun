@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     # Signs local storage links. Required outside development.
     storage_signing_key: str = "dev-only-signing-key"
 
+    # Consent check (section 9). The speaker threshold must come from real recording pairs in phase 0
+    # (evals/consent/threshold.py). Until that runs on consented recordings this default is provisional.
+    consent_speaker_threshold: float = 0.5
+    consent_words_min_score: float = 0.8
+    consent_policy_version: str = "2026-12-30-draft"  # HUMAN: lawyer review of the consent text (section 9)
+
     fake_engines: bool = True
     enable_naija_engine: bool = False
 

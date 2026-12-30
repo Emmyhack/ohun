@@ -29,7 +29,9 @@ async def grant(conn: AsyncConnection, owner_id: str, ms: int, external_ref: str
 
 
 async def reserve(conn: AsyncConnection, owner_id: str, job_id: UUID, ms: int) -> None:
-    """Call with the owner lock held."""
+    """Call with the owner lock held. Free work (ms=0) writes nothing."""
+    if ms == 0:
+        return
     if await balance(conn, owner_id) < ms:
         raise ApiError("INSUFFICIENT_CREDIT", 402)
     await conn.execute(text(
