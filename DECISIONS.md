@@ -146,3 +146,13 @@ Changes from the build specification, and why.
 - **UI check** (headless Chrome, fake engine, a 344 word script in 26 lines, at 1440px and 360px): the voiceover was
   made and announced "Voiceover ready"; fixing line 4 with Ctrl+Enter changed only line 4's audio and kept its
   first take; the highlight followed the words in order across lines; no browser errors.
+- **The take check is fairer to recognition quirks**, still counting word error as section 8 asks: a word split
+  in two or two words joined ("voice overs" / "voiceovers") is a match; times written as "7:30am" or
+  "7.30 a.m." and numbers split into "1" and ",200" are spelled out before comparing; and the line's
+  capitalised names (Lagos, Yaba) are passed to faster-whisper as hotwords. The whole line is never passed, so the
+  recogniser cannot simply "hear" what was expected.
+- **Real Qwen gate on this Mac** (computer voice "Daniel" as the sample, which passed the real consent check): the
+  344 word script, 26 lines, came back in about 5 minutes as 1 minute 58 seconds of speech; no line failed; average
+  word error 1.4 percent; one line flagged "Give this one a listen". Fixing line 10 changed only line 10 (word
+  error 0), and its word timings rise to the end of the audio. Before the fairer check, three lines were flagged
+  and the average was 4.2 percent. Nobody has listened yet: HUMAN.

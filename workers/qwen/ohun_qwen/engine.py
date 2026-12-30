@@ -79,10 +79,14 @@ class QwenEngine:
             wav[-n:] *= ramp[::-1]
         return wav
 
-    def listen(self, wav: np.ndarray, language: str) -> list[tuple[str, int, int]]:
+    def listen(self, wav: np.ndarray, language: str, text: str = "") -> list[tuple[str, int, int]]:
         x16 = _resample(wav, self.sample_rate, 16000)
+        # Names the recogniser may not know (Lagos, Yaba, Chukwuemeka) are passed as hotwords. Only names:
+        # passing the whole line would let it "hear" whatever was expected and hide real mistakes.
+        names = sorted({w.strip(".,!?;:\"'()") for w in text.split()[1:] if w[:1].isupper()} - {""})
         segments, _ = self.asr.transcribe(x16, language=_lang_code(language), word_timestamps=True, beam_size=5,
-                                          condition_on_previous_text=False, vad_filter=False)
+                                          condition_on_previous_text=False, vad_filter=False,
+                                          hotwords=" ".join(names) or None)
         return [(w.word.strip(), int(w.start * 1000), int(w.end * 1000)) for s in segments for w in (s.words or [])]
 
     def run(self, kind: str, inputs: dict[str, Path], params: dict, workdir: Path) -> EngineResult:
@@ -95,7 +99,7 @@ class QwenEngine:
         for attempt, seed in enumerate((int(params["seed"]), secrets.randbelow(2**31))):
             wav = self.speak(text, language, prompt, seed)
             ms = int(len(wav) * 1000 / self.sample_rate)
-            heard = expand_heard(self.listen(wav, language), asked)
+            heard = expand_heard(self.listen(wav, language, text), asked)
             check = Check(word_error_rate(text, " ".join(w for w, _, _ in heard)), length_ok(len(asked), ms))
             if best is None or check.better_than(best[0]):
                 best = (check, wav, ms, heard, seed)

@@ -31,3 +31,25 @@ def test_digits_from_recognition_are_read_as_asked():
     assert x[2] == ("two", 300, 500) and x[5] == ("hundred", 900, 1100)
     call = "call zero eight zero three one two three four five six seven".split()
     assert [w for w, _, _ in expand_heard([("call", 0, 1), ("08031234567", 1, 2)], call)] == call
+
+
+def test_split_or_joined_words_are_not_errors():
+    assert word_error_rate("they made more voiceovers", "they made more voice overs") == 0
+    assert word_error_rate("shoe yam", "shoeyam") == 0
+    assert word_error_rate("they made more voiceovers", "they made no voice") > 0
+
+
+def test_times_from_recognition():
+    from ohun_worker.text_match import expand_heard
+    asked = "at seven thirty a m".split()
+    for heard in (["at", "7:30am"], ["at", "7.30", "a.m."], ["at", "7:30", "AM."]):
+        x = expand_heard([(w, i, i + 1) for i, w in enumerate(heard)], asked)
+        assert word_error_rate(" ".join(asked), " ".join(w for w, _, _ in x)) == 0, heard
+
+
+def test_numbers_split_by_recognition_are_rejoined():
+    from ohun_worker.text_match import expand_heard
+    asked = "more than one thousand two hundred voiceovers.".split()
+    x = expand_heard([("more", 0, 1), ("than", 1, 2), ("1", 2, 3), (",200", 3, 5), ("voiceovers.", 5, 6)], asked)
+    assert word_error_rate(" ".join(asked), " ".join(w for w, _, _ in x)) == 0
+    assert x[2][1] == 2 and x[5][2] == 5

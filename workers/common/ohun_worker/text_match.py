@@ -14,8 +14,23 @@ def words(text: str) -> list[str]:
     return [w for w in (norm(x) for x in text.split()) if w]
 
 
+def _join_compounds(a: list[str], b: list[str]) -> list[str]:
+    """Join neighbours in a whose joined form is one word in b: "voice overs" vs "voiceovers" is not an error."""
+    whole = set(b)
+    out, i = [], 0
+    while i < len(a):
+        if i + 1 < len(a) and a[i] + a[i + 1] in whole and a[i] not in whole:
+            out.append(a[i] + a[i + 1])
+            i += 2
+        else:
+            out.append(a[i])
+            i += 1
+    return out
+
+
 def word_error_rate(reference: str, heard: str) -> float:
     ref, hyp = words(reference), words(heard)
+    ref, hyp = _join_compounds(ref, hyp), _join_compounds(hyp, ref)
     if not ref:
         return 0.0 if not hyp else 1.0
     prev = list(range(len(hyp) + 1))
@@ -110,6 +125,13 @@ def _year(n: int) -> list[str]:
 
 
 def _readings(token: str) -> list[list[str]]:
+    bare = token.rstrip(".,!?;:").lower()
+    if bare in ("am", "a.m", "pm", "p.m"):
+        return [[bare[0], "m"]]
+    if m := re.fullmatch(r"(\d{1,2})[:.](\d{2})(am|pm|a\.m|p\.m)?", bare):
+        h, mi = int(m[1]), int(m[2])
+        spoken = cardinal(h) + ([] if mi == 0 else (["oh", *cardinal(mi)] if mi < 10 else cardinal(mi)))
+        return [spoken + ([m[3][0], "m"] if m[3] else []), spoken + (["o'clock"] if mi == 0 else [])]
     core = re.sub(r"^[₦$£€#]|%$|[.,!?;:]+$", "", token.replace("₦", "₦"))
     pct = token.rstrip(".,!?;:").endswith("%")
     m = re.fullmatch(r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(st|nd|rd|th)?", core)
@@ -137,8 +159,16 @@ def _readings(token: str) -> list[list[str]]:
 def expand_heard(heard: list[tuple[str, int, int]], asked: list[str]) -> list[tuple[str, int, int]]:
     """Spell out digits the recogniser wrote, choosing the reading that matches what was asked, if any."""
     target = " " + " ".join(norm(w) for w in asked) + " "
+    joined: list[tuple[str, int, int]] = []
+    for word, s, e in heard:  # recognition can split "1,200" into "1" and ",200"
+        w = word.strip()
+        if joined and re.fullmatch(r"[,.]\d+\S*", w) and re.search(r"\d$", joined[-1][0]):
+            prev, ps, _ = joined[-1]
+            joined[-1] = (prev + w, ps, e)
+        else:
+            joined.append((w, s, e))
     out: list[tuple[str, int, int]] = []
-    for word, s, e in heard:
+    for word, s, e in joined:
         options = _readings(word.strip())
         if not options:
             out.append((word, s, e))
